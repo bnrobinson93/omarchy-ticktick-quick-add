@@ -3,7 +3,10 @@
 // The token rules from ticktask.sh, for coloring only. tests/run.sh fails if the
 // two disagree. `first` mirrors the script, which honors only the first of a kind.
 // Group 1 is the separator before a token, and is not part of the token.
-var date = { re: /(^| )\*[a-zA-Z0-9_-]+( [0-9]{1,2}(:[0-9]{2})?[aApP][mM])?(?= |$)/g, first: true }
+var date = {
+  re: /(^| )\*((jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* [0-9]{1,2}( [0-9]{4})?|[a-z0-9_\/-]+)( [0-9]{1,2}(:[0-9]{2})?[ap]m( to [0-9]{1,2}(:[0-9]{2})?[ap]m)?)?(?= |$)/gi,
+  first: true,
+}
 var priority = { re: /(^| )!(high|medium|low)(?= |$)/g, first: true }
 var project = { re: /(^| )~[a-zA-Z0-9_-]+(?= |$)/g, first: true }
 var tag = { re: /(^| )#[a-zA-Z0-9_]+(?= |$)/g, first: false }

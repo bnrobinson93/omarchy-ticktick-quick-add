@@ -21,7 +21,7 @@ ONE_PASSWORD_BIN=$(ls -1d \
 
 if [ -z "$1" ]; then
   echo "Usage: $0 '<title> [*date] [!low|!medium|!high] [~project] [#tag]' [description] [subtask [*date]]..."
-  echo "  *today *tomorrow *friday *monday ...  due date (any GNU date string)"
+  echo "  *today *friday 3pm *dec 12 *12-12-2026 8am to 12pm  due date or time range"
   echo "  !low !medium !high  = priority"
   echo "  ~project            = assign to project (fuzzy match)"
   echo "  #tag                = add tag"
@@ -99,20 +99,30 @@ else
   fi
 fi
 
-# Takes `*<word>` with optional time suffix (e.g. *friday 3pm, *today 9:30am) out of
-# a line. Sets `line` to what's left and `parsed_date`, empty if there was no date.
+# Takes `*<date> [time [to time]]` out of a line, e.g. *friday 3pm, *dec 12 9:30am,
+# *12-12-2026 8am to 12pm. Sets `line` to what's left, `parsed_date` to the start and
+# `parsed_end` to the end of a range, each empty when absent. Grammar.js mirrors the regex.
 take_date() {
   line=$1
   parsed_date=""
-  if [[ $line =~ (^| )\*([a-zA-Z0-9_-]+)( ([0-9]{1,2}(:[0-9]{2})?[aApP][mM]))?( |$) ]]; then
-    local date_expr="${BASH_REMATCH[2]}${BASH_REMATCH[4]:+ ${BASH_REMATCH[4]}}"
-    parsed_date=$(date --date="$date_expr" +%Y-%m-%dT%H:%M:%S%z 2>/dev/null)
-    if [ -n "$parsed_date" ]; then
-      line="$(echo "$line" | sed -E 's/(^| )\*[a-zA-Z0-9_-]+( [0-9]{1,2}(:[0-9]{2})?[aApP][mM])?( |$)/ /; s/(^ | $)//g')"
-    else
-      echo "Warning: could not parse date '$date_expr', ignoring"
-    fi
+  parsed_end=""
+  local time='([0-9]{1,2}(:[0-9]{2})?[ap]m)'
+  local re="(^| )\\*((jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* [0-9]{1,2}( [0-9]{4})?|[a-z0-9_/-]+)( $time( to $time)?)?( |\$)"
+  shopt -s nocasematch
+  [[ $line =~ $re ]]
+  local found=$?
+  shopt -u nocasematch
+  ((found == 0)) || return 0
+  local token=${BASH_REMATCH[0]} day=${BASH_REMATCH[2]} start=${BASH_REMATCH[6]} end=${BASH_REMATCH[9]}
+  # GNU date reads 12/12/2026 but not 12-12-2026, and takes 12-12 for a time zone.
+  [[ $day =~ ^[0-9]{1,2}-[0-9]{1,2}(-[0-9]{2,4})?$ ]] && day=${day//-//}
+  parsed_date=$(date --date="$day${start:+ $start}" +%Y-%m-%dT%H:%M:%S%z 2>/dev/null)
+  if [ -z "$parsed_date" ]; then
+    echo "Warning: could not parse date '${token# }', ignoring"
+    return 0
   fi
+  [ -n "$end" ] && parsed_end=$(date --date="$day $end" +%Y-%m-%dT%H:%M:%S%z)
+  line="$(echo "${line/"$token"/ }" | sed -E 's/(^ +| +$)//g')"
 }
 
 # parse priority: !high = 5, !medium = 3, !low = 1
@@ -127,7 +137,9 @@ fi
 
 take_date "$task_title"
 task_title=$line
-due_date=$parsed_date
+# A range goes in as start and due; a single time as due alone.
+start_date=${parsed_end:+$parsed_date}
+due_date=${parsed_end:-$parsed_date}
 
 # parse project: ~name — fuzzy matches against project list (cached 24h)
 if [[ $task_title =~ (^| )~([a-zA-Z0-9_-]+)( |$) ]]; then
@@ -173,12 +185,14 @@ done
 json_task=$(jq -n \
   --arg title "$task_title" \
   --arg description "$description" \
+  --arg startDate "$start_date" \
   --arg dueDate "$due_date" \
   --arg priority "${priority:-}" \
   --arg projectId "${project_id:-}" \
   --argjson items "$items" \
   '{
     title: $title,
+    startDate: $startDate,
     dueDate: $dueDate,
     priority: ($priority | if . == "" then "" else tonumber end),
     projectId: $projectId,

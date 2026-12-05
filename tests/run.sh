@@ -43,6 +43,11 @@ lines=(
   'a *friday b'
   '*today 9:30am a'
   'a *tomorrow 3pm'
+  '*12-12-2026 8am to 12pm a'
+  'a *Dec 12 b'
+  'a *dec 12 2026 9:30am to 11am b'
+  'a *12/12 b'
+  'a *friday 3pm to b'
   'a !high b'
   'x!high !urgent stays'
   'a !high !low b'
@@ -80,6 +85,18 @@ check 'title tokens all land' \
 check 'subtasks parse dates only, other markers stay as text' \
   '.items[0] == {title: "Pack", status: 0}
    and .items[1].title == "Book #x !low" and (.items[1].startDate | test("T09:00:00[-+][0-9]{4}$"))'
+
+send 'Meet *12-12-2026 8am to 12pm'
+check 'month-day-year with a time range sets start and due' \
+  '.title == "Meet" and (.startDate | test("^2026-12-12T08:00:00")) and (.dueDate | test("^2026-12-12T12:00:00"))'
+send 'Party *Dec 12'
+year=$(date +%Y)
+check 'a month and day mean this year' \
+  ".title == \"Party\" and (.dueDate | test(\"^$year-12-12T00:00:00\")) and (has(\"startDate\") | not)"
+send 'Call *12-12 3pm'
+check 'month-day without a year' ".dueDate | test(\"^$year-12-12T15:00:00\")"
+send 'List' '' 'Step *dec 12 9am to 10am'
+check 'a subtask keeps the start of a range' '.items[0] == {title: "Step", status: 0, startDate: .items[0].startDate} and (.items[0].startDate | test("-12-12T09:00:00"))'
 
 send 'No description' '' 'Only a subtask'
 check 'empty description is left out' '(has("desc") | not) and (has("content") | not) and (.items | length) == 1'

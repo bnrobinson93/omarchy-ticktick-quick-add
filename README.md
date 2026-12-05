@@ -66,7 +66,7 @@ The prompt parses four optional markers out of the line, in any order:
 
 | Marker | Example | What it does |
 | --- | --- | --- |
-| `*date` | `*friday`, `*today 9:30am` | Due date, any string GNU `date` understands |
+| `*date` | `*friday`, `*today 9:30am`, `*dec 12`, `*12-12-2026 8am to 12pm` | Due date, any string GNU `date` understands. A month and day means this year; `to` sets a time range |
 | `!priority` | `!high`, `!medium`, `!low` | Priority |
 | `~project` | `~work` | Assigns to a project, fuzzy-matched against your project list |
 | `#tag` | `#errand` | Adds a tag |
